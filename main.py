@@ -1,7 +1,8 @@
 import ctypes, sys, threading
+from ctypes import wintypes
 from html import escape
-from PySide6.QtCore import Qt, QTimer, QRect, QPoint, QSize, QPropertyAnimation, QSettings, QBuffer, QIODevice, Signal
-from PySide6.QtGui import QPainter, QColor, QPen, QCursor, QPixmap, QIcon, QFont
+from PySide6.QtCore import Qt, QEvent, QAbstractNativeEventFilter, QTimer, QRect, QPoint, QSize, QPropertyAnimation, QSettings, QBuffer, QIODevice, Signal
+from PySide6.QtGui import QPainter, QColor, QPen, QKeySequence, QCursor, QPixmap, QIcon, QFont
 from PySide6.QtWidgets import *
 import ia
 
@@ -139,6 +140,7 @@ class Popup(Janela):
         self.cor_fundo = QColor("#171c23")
         self.tam, self.arrasto, self.manual = 13, None, False
         self.lugar, self.interno, self.editando = None, False, False
+        self.antes = self.aberta_em = None
         self.setMinimumSize(380, 130)
         self.resize(460, 180)
         fora = QVBoxLayout(self)
@@ -171,6 +173,8 @@ class Popup(Janela):
         self.pergunta.returnPressed.connect(app.perguntar)
         linha.addWidget(self.pergunta)
         botao("Perguntar", app.perguntar, linha)
+        botao("A-", lambda: self.fonte_ia(-1), linha)
+        botao("A+", lambda: self.fonte_ia(1), linha)
         v.addWidget(self.area_ia, 3)
         self.area_ia.hide()
         h = QHBoxLayout()
@@ -196,7 +200,14 @@ class Popup(Janela):
         botao("Salvar", app.salvar_local, linha_e)
         v.addWidget(self.edicao)
         self.edicao.hide()
+        self.cfg, self.tam_ia = app.cfg, int(app.cfg.value("fonte_ia", 10))
+        self.fonte_ia(0)
         self.fonte(0)
+    def fonte_ia(self, d):
+        self.tam_ia = max(8, min(30, self.tam_ia + d))
+        self.saida.setStyleSheet(f"QTextBrowser{{font-size:{self.tam_ia}pt}}")
+        if not self.editando:
+            self.cfg.setValue("fonte_ia", self.tam_ia)
     def fonte(self, d):
         self.tam = max(9, min(30, self.tam + d))
         self.trad.setStyleSheet(f"font-size:{self.tam}pt")
@@ -221,10 +232,17 @@ class Popup(Janela):
     def alternar_ia(self, abrir):
         if abrir == self.area_ia.isVisibleTo(self):
             return
+        if abrir:
+            self.antes = self.pos()
+        voltar = not abrir and self.pos() == self.aberta_em
         self.area_ia.setVisible(abrir)
         if self.manual:
             self.resize(self.width(), self.height() + (300 if abrir else -300))
         self.ajustar()
+        if abrir:
+            self.aberta_em = self.pos()
+        elif voltar:
+            self.na_tela(self.antes)
     def aplicar(self, claro, opacidade):
         fundo = "#f4f6f8" if claro else "#171c23"
         self.cor_fundo = QColor(fundo)
@@ -267,6 +285,58 @@ class Popup(Janela):
         else:
             self.setCursor(Qt.SizeHorCursor if lado else Qt.SizeVerCursor if topo else Qt.ArrowCursor)
 
+ATALHOS = {1: "Traduzir", 2: "Fechar tradução", 3: "Selecionar região", 4: "Selecionar e traduzir"}
+
+class CampoAtalho(QLineEdit):
+    """Grava a combinação apertada como 'modificadores;código;texto'."""
+    def __init__(self, cfg, chave):
+        super().__init__(readOnly=True, placeholderText="Clique para definir um atalho")
+        self.cfg, self.chave = cfg, chave
+        self.setContextMenuPolicy(Qt.NoContextMenu)
+        self.setStyleSheet(f"QLineEdit:focus{{border:2px solid {COR};border-radius:6px}}")
+        self.setText(cfg.value(chave, "").partition(";")[2].partition(";")[2])
+
+    def event(self, e):
+        # captura também Tab e Esc, que o Qt trataria antes
+        if e.type() == QEvent.ShortcutOverride:
+            e.accept()
+            return True
+        if e.type() == QEvent.KeyPress:
+            self.keyPressEvent(e)
+            return True
+        return super().event(e)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.RightButton:  # apaga o atalho
+            self.cfg.remove(self.chave)
+            self.clear()
+        else:
+            super().mousePressEvent(e)
+
+    def keyPressEvent(self, e):
+        vk, m = e.nativeVirtualKey(), e.modifiers()
+        if e.key() in (Qt.Key_Control, Qt.Key_Shift, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Meta):
+            return
+        mods = sum(v for q, v in ((Qt.AltModifier, 1), (Qt.ControlModifier, 2),
+                                  (Qt.ShiftModifier, 4), (Qt.MetaModifier, 8)) if m & q)
+        texto = QKeySequence(e.keyCombination()).toString()
+        self.cfg.setValue(self.chave, f"{mods};{vk};{texto}")
+        self.setText(texto)
+
+class Atalhos(QAbstractNativeEventFilter):
+    """Atalhos globais do Windows: funcionam com o jogo em foco."""
+    def __init__(self, acao):
+        super().__init__()
+        self.acao = acao
+
+    def nativeEventFilter(self, tipo, mensagem):
+        if bytes(tipo) == b"windows_generic_MSG":
+            m = wintypes.MSG.from_address(int(mensagem))
+            if m.message == 0x0312:  # WM_HOTKEY
+                n = m.wParam
+                QTimer.singleShot(0, lambda: self.acao(n))
+        return False, 0
+
 class Principal(Janela):
     pronto = Signal(object, object, object)
     def __init__(self):
@@ -292,7 +362,7 @@ class Principal(Janela):
         botao("Selecionar região", self.selecionar, h2)
         botao("Tela inteira", self.remover, h2)
         botao("Chave da IA", self.pedir_chave, h2)
-        botao("⚙", self.configurar, h2).setToolTip("Configurações")
+        botao("•••", self.configurar, h2).setToolTip("Configurações")
         self.moldura = Moldura(Qt.DashLine)
         self.sumir = QPropertyAnimation(self.moldura, b"windowOpacity", self, duration=800, startValue=1.0, endValue=0.0)
         self.sumir.finished.connect(self.moldura.hide)
@@ -306,6 +376,10 @@ class Principal(Janela):
         self.popup.lugar = self.cfg.value("lugar")
         self.aplicar_config()
         self.t.show()
+        self.filtro = Atalhos(self.atalho)
+        QApplication.instance().installNativeEventFilter(self.filtro)
+        self.popup.pergunta.installEventFilter(self)
+        self.registrar_atalhos(True)
 
     def aplicar_config(self):
         claro = self.cfg.value("tema") == "Claro"
@@ -317,6 +391,7 @@ class Principal(Janela):
         if geo is None:
             return
         p.fonte(int(self.cfg.value("fonte_salva", p.tam)) - p.tam)
+        p.fonte_ia(int(self.cfg.value("fonte_ia_salva", p.tam_ia)) - p.tam_ia)
         p.manual, p.lugar = True, None
         p.resize(geo.size())
         p.na_tela(geo.topLeft())
@@ -330,7 +405,8 @@ class Principal(Janela):
         p.orig.setText("This is an example of the text.")
         p.trad.setText("Exemplo do texto")
         p.num.setText("1/1")
-        p.btn_ia.setEnabled(False)
+        p.btn_ia.setEnabled(True)
+        self.ia_antes = p.tam_ia
         p.fixar.setChecked(self.cfg.value("fixar", False, type=bool))
         p.edicao.show()
         if self.cfg.value("geo_salva") is not None:
@@ -346,8 +422,11 @@ class Principal(Janela):
 
     def salvar_local(self):
         p = self.popup
+        p.alternar_ia(False)
         p.editando = False
         p.edicao.hide()
+        p.fonte_ia(0)
+        self.cfg.setValue("fonte_ia_salva", p.tam_ia)
         geo = QRect(p.pos(), QSize(p.width(), p.height() - 70))  # sem a barra de edição
         p.resize(geo.size())
         self.cfg.setValue("geo_salva", geo)
@@ -374,23 +453,73 @@ class Principal(Janela):
         tema.currentTextChanged.connect(mudou)
         barra.valueChanged.connect(mudou)
         f.addRow("Tema", tema)
-        f.addRow("Opacidade do fundo", barra)
-        f.addRow("", valor)  # coluna da barra: fica centralizado sob ela
-        fixar = QCheckBox("Sempre abrir neste local e configurações")
+        rotulo = QLabel("Opacidade do fundo")
+        # grade: texto e barra na mesma linha, sempre alinhados pelo centro
+        grade = QGridLayout()
+        grade.setVerticalSpacing(0)
+        grade.setHorizontalSpacing(10)
+        grade.addWidget(rotulo, 0, 0, Qt.AlignVCenter)
+        grade.addWidget(barra, 0, 1, Qt.AlignVCenter)
+        grade.addWidget(valor, 1, 1)
+        rotulo.ensurePolished()
+        grade.setColumnMinimumWidth(0, max(rotulo.fontMetrics().horizontalAdvance(t)
+                                           for t in ["Opacidade do fundo", *ATALHOS.values()]))
+        for w, altura in ((rotulo, 22), (barra, 22), (valor, 20)):
+            w.setFixedHeight(altura)
+        # trilho desenhado por nós: fica no centro exato da altura, em qualquer estilo
+        barra.setStyleSheet(f"QSlider::groove:horizontal{{height:4px;background:{COR};border-radius:2px}}"
+                            f"QSlider::handle:horizontal{{width:16px;margin:-6px 0;border-radius:8px;background:{COR}}}")
+        f.setHorizontalSpacing(10)
+        f.setVerticalSpacing(12)
+        f.addRow(grade)
+        fixar = QCheckBox()
+        fixar.setToolTip("Sempre abrir neste local e configurações")
         fixar.setChecked(self.cfg.value("fixar", False, type=bool))
         fixar.toggled.connect(lambda v: self.cfg.setValue("fixar", v))
         escolher = []
-        local = QPushButton("Local de tradução")
+        local = QPushButton("Definir local e configurações fixas de tradução", autoDefault=False)
         local.clicked.connect(lambda _=False: (escolher.append(True), d.accept()))
-        f.addRow(local)
-        centro = QHBoxLayout()
-        centro.addStretch()
-        centro.addWidget(fixar)
-        centro.addStretch()
-        f.addRow(centro)
+        linha = QHBoxLayout()
+        linha.addWidget(fixar)
+        linha.addWidget(local, 1)
+        f.addRow(linha)
+        f.addRow(QLabel("Atalhos (botão direito apaga)", alignment=Qt.AlignCenter))
+        for n, nome in ATALHOS.items():
+            f.addRow(nome, CampoAtalho(self.cfg, f"atalho{n}"))
+        self.registrar_atalhos(False)  # libera as teclas para regravar
         d.exec()
+        self.registrar_atalhos(True)
         if escolher:
             self.editar_local()
+
+    def eventFilter(self, obj, e):
+        if e.type() in (QEvent.FocusIn, QEvent.FocusOut):
+            self.registrar_atalhos(e.type() == QEvent.FocusOut, avisar=False)
+        return False
+
+    def registrar_atalhos(self, ligar, avisar=True):
+        if sys.platform != "win32":
+            return
+        falhas = []
+        for n, nome in ATALHOS.items():
+            ctypes.windll.user32.UnregisterHotKey(None, n)
+            valor = self.cfg.value(f"atalho{n}", "")
+            if ligar and valor:
+                mods, vk, texto = valor.split(";", 2)
+                if not ctypes.windll.user32.RegisterHotKey(None, n, int(mods) | 0x4000, int(vk)):
+                    falhas.append(f"{nome}: {texto}")
+        if falhas and avisar:
+            QMessageBox.warning(self, "Atalhos", "Já em uso (escolha outra combinação):\n" + "\n".join(falhas))
+
+    def atalho(self, n):
+        if QApplication.activeModalWidget() or (getattr(self, "seletor", None) and self.seletor.isVisible()):
+            return
+        if n == 1:
+            self.traduzir()
+        elif n == 2:
+            self.fechar()
+        else:
+            self.selecionar(instantaneo=n == 4)
 
     def pedir_chave(self):
         k, ok = QInputDialog.getText(self, "Chave da IA", "Cole sua chave do Google AI Studio:", QLineEdit.Password)
@@ -439,6 +568,8 @@ class Principal(Janela):
         if p.editando:  # cancelado: volta ao que era
             p.editando = False
             p.edicao.hide()
+            p.alternar_ia(False)
+            p.fonte_ia(self.ia_antes - p.tam_ia)
             p.fonte(self.fonte_antes - p.tam)
             p.resize(self.tam_antes)
             p.manual, p.lugar = self.manual_antes, self.lugar_antes
@@ -532,6 +663,11 @@ class Principal(Janela):
         p = self.popup
         if p.area_ia.isVisible():
             return p.alternar_ia(False)
+        if p.editando:
+            p.saida.setHtml("<p>This is an example of the text.</p><p><small>Exemplo do texto</small></p>"
+                            "<p>Aqui aparece a explicação da IA.</p><h4>Palavras e expressões</h4>"
+                            "<p><b>example</b>: exemplo<br><small>Outros sentidos: modelo, amostra</small></p>")
+            return p.alternar_ia(True)
         self.explicado = "\n".join(b.get("original", "") for b in self.blocos)
         traducao = "\n".join(b.get("traducao", "") for b in self.blocos)
         texto, destino, g = self.explicado, self.destino.currentText(), self.geracao
@@ -552,7 +688,7 @@ class Principal(Janela):
 
     def perguntar(self):
         pergunta = self.popup.pergunta.text().strip()
-        if not pergunta:
+        if not pergunta or self.popup.editando:
             return
         args = (self.cfg.value("chave"), self.explicado, pergunta, self.destino.currentText())
         g = self.geracao
