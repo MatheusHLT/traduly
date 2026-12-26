@@ -12,6 +12,7 @@ Tradutor de tela para Windows, com explicação por IA. Clique no botão flutuan
 - Botão **IA**: resumo em linguagem simples, significado de palavras e expressões e perguntas sobre o texto
 - Tema claro ou escuro e opacidade do fundo ajustável
 - Cópia do texto original
+- Atalhos de teclado configuráveis, que funcionam com o jogo em foco
 
 ## Tecnologias
 Python, PySide6 (Qt), API do Google Gemini, PyInstaller e Inno Setup.
@@ -39,7 +40,7 @@ A chave é pessoal: não a compartilhe nem publique.
    - **⚡** (esquerda): seleciona a região e traduz na hora
    - **⛶** (direita): seleciona a região
    - **✕** (direita, com tradução aberta): fecha a tradução
-4. Em **⚙**, ajuste tema, opacidade e, em **Local de tradução**, posição, tamanho e letra da caixa.
+4. Em **•••**, ajuste tema e opacidade, use **Definir local e configurações fixas de tradução** para posição, tamanho e letras da caixa, e configure atalhos de teclado.
 
 ## Privacidade e limitações
 - A área capturada é enviada ao Google. No plano gratuito, o conteúdo pode ser usado para melhorar os produtos: evite dados sensíveis.
