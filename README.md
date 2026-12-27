@@ -40,7 +40,7 @@ A chave é pessoal: não a compartilhe nem publique.
    - **⚡** (esquerda): seleciona a região e traduz na hora
    - **⛶** (direita): seleciona a região
    - **✕** (direita, com tradução aberta): fecha a tradução
-4. Em **•••**, ajuste tema e opacidade, use **Definir local e configurações fixas de tradução** para posição, tamanho e letras da caixa, e configure atalhos de teclado.
+4. Em **•••**, ajuste tema e opacidade, use **Definir local e configurações fixas de tradução** para posição, tamanho e letras da caixa, e configure atalhos de teclado, inclusive o do **Modo IA**, que abre ou fecha a explicação e, sem tradução aberta, traduz e já abre a IA.
 
 ## Privacidade e limitações
 - A área capturada é enviada ao Google. No plano gratuito, o conteúdo pode ser usado para melhorar os produtos: evite dados sensíveis.
