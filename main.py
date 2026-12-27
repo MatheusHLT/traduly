@@ -285,7 +285,7 @@ class Popup(Janela):
         else:
             self.setCursor(Qt.SizeHorCursor if lado else Qt.SizeVerCursor if topo else Qt.ArrowCursor)
 
-ATALHOS = {1: "Traduzir", 2: "Fechar tradução", 3: "Selecionar região", 4: "Selecionar e traduzir"}
+ATALHOS = {1: "Traduzir", 2: "Fechar tradução", 3: "Selecionar região", 4: "Selecionar e traduzir", 5: "Modo IA"}
 
 class CampoAtalho(QLineEdit):
     """Grava a combinação apertada como 'modificadores;código;texto'."""
@@ -342,6 +342,7 @@ class Principal(Janela):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Traduly")
+        self.quer_ia = False
         self.cfg = QSettings("Traduly", "Traduly")
         self.tela, self.area = QApplication.primaryScreen(), None
         self.blocos, self.i, self.geracao, self.ocupado = [], 0, 0, False
@@ -518,8 +519,19 @@ class Principal(Janela):
             self.traduzir()
         elif n == 2:
             self.fechar()
+        elif n == 5:
+            self.atalho_ia()
         else:
             self.selecionar(instantaneo=n == 4)
+
+    def atalho_ia(self):
+        p = self.popup
+        # com tradução aberta (ou na prévia), abre ou fecha a IA como o botão
+        if p.isVisible() and (self.blocos or p.editando):
+            self.abrir_ia()
+        else:  # sem tradução: traduz e abre a IA em seguida
+            self.traduzir()
+            self.quer_ia = self.ocupado
 
     def pedir_chave(self):
         k, ok = QInputDialog.getText(self, "Chave da IA", "Cole sua chave do Google AI Studio:", QLineEdit.Password)
@@ -564,6 +576,7 @@ class Principal(Janela):
         self.moldura.hide()
 
     def fechar(self):
+        self.quer_ia = False
         p = self.popup
         if p.editando:  # cancelado: volta ao que era
             p.editando = False
@@ -612,6 +625,7 @@ class Principal(Janela):
 
     def traduzido(self, g, blocos, erro):
         self.ocupado = False
+        quer_ia, self.quer_ia = self.quer_ia, False
         self.t.letra.setText("T")
         if g != self.geracao:
             return
@@ -622,6 +636,8 @@ class Principal(Janela):
         if self.cfg.value("fixar", False, type=bool):
             self.aplicar_local()
         self.mostrar(erro or "Nenhum texto encontrado. Escolha outra região.", novo=True)
+        if quer_ia and self.blocos:
+            self.abrir_ia()
 
     def ir(self, d):
         if self.blocos:
