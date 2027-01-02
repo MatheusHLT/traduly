@@ -285,7 +285,7 @@ class Popup(Janela):
         else:
             self.setCursor(Qt.SizeHorCursor if lado else Qt.SizeVerCursor if topo else Qt.ArrowCursor)
 
-ATALHOS = {1: "Traduzir", 2: "Fechar tradução", 3: "Selecionar região", 4: "Selecionar e traduzir", 5: "Modo IA"}
+ATALHOS = {1: "Traduzir", 2: "Fechar tradução", 6: "Tela Inteira", 3: "Selecionar região", 4: "Selecionar e traduzir", 5: "Modo IA"}
 
 class CampoAtalho(QLineEdit):
     """Grava a combinação apertada como 'modificadores;código;texto'."""
@@ -519,6 +519,8 @@ class Principal(Janela):
             self.traduzir()
         elif n == 2:
             self.fechar()
+        elif n == 6:
+            self.remover()  # mesmo efeito do botão "Tela inteira"
         elif n == 5:
             self.atalho_ia()
         else:
