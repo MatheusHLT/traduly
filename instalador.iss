@@ -1,6 +1,6 @@
 ﻿[Setup]
 AppName=Traduly
-AppVersion=1.2.0
+AppVersion=1.3.0
 DefaultDirName={autopf}\Traduly
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
